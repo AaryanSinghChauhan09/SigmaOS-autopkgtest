@@ -1,0 +1,17 @@
+[component]
+name = "SigmaOS-autopkgtest"
+tier = 2
+stability = "scaffold"
+language = "rust"
+license = "GPL-3.0-or-later"
+description = "DEP-8 isolated package test runner for SigmaOS"
+upstream = []
+
+[contract]
+provides = ["autopkgtest","dep8-runner"]
+depends_on = []
+
+[maturity]
+status = "Scaffold"
+test_evidence = "Compiles and passes AAA unit tests"
+next_milestone = "Hardware and runtime integration"
