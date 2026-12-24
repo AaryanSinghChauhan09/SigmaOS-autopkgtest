@@ -214,3 +214,67 @@ pub fn dep8_exit_code(actions: &[StanzaAction]) -> u8 {
         0
     }
 }
+
+/// Outcome of a single executed test.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TestResult {
+    /// Test command exited successfully.
+    Pass,
+    /// Test command failed (non-zero exit or spawn error).
+    Fail(String),
+}
+
+/// Record of one executed stanza/test pair.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TestRun {
+    /// 1-based stanza index in the control file.
+    pub stanza: usize,
+    /// Test name (`Test-Command` or entry from `Tests:`).
+    pub name: String,
+    /// Execution outcome.
+    pub result: TestResult,
+}
+
+/// Execute every runnable stanza. `tests_dir` prefixes named `Tests:`
+/// entries; `Test-Command` stanzas run verbatim. `run` executes a shell
+/// command string and returns `Ok(())` on success.
+pub fn execute_stanzas<F>(
+    stanzas: &[TestStanza],
+    caps: &TestbedCaps,
+    tests_dir: &std::path::Path,
+    mut run: F,
+) -> Vec<TestRun>
+where
+    F: FnMut(&str) -> Result<(), String>,
+{
+    let mut out = Vec::new();
+    for (idx, stanza) in stanzas.iter().enumerate() {
+        if !matches!(evaluate_stanza(stanza, caps), StanzaAction::Run) {
+            continue;
+        }
+        if let Some(cmd) = &stanza.test_command {
+            let result = run(cmd);
+            out.push(TestRun {
+                stanza: idx + 1,
+                name: "test-command".to_string(),
+                result: match result {
+                    Ok(()) => TestResult::Pass,
+                    Err(e) => TestResult::Fail(e),
+                },
+            });
+        }
+        for name in &stanza.tests {
+            let cmd = format!("{}/{}", tests_dir.display(), name);
+            let result = run(&cmd);
+            out.push(TestRun {
+                stanza: idx + 1,
+                name: name.clone(),
+                result: match result {
+                    Ok(()) => TestResult::Pass,
+                    Err(e) => TestResult::Fail(e),
+                },
+            });
+        }
+    }
+    out
+}

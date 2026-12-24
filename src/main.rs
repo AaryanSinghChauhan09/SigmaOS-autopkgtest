@@ -3,7 +3,8 @@
 #![forbid(unsafe_code)]
 
 use sigmaos_autopkgtest_lib::{
-    dep8_exit_code, evaluate_stanza, parse_control, StanzaAction, TestbedCaps,
+    dep8_exit_code, evaluate_stanza, execute_stanzas, parse_control, StanzaAction, TestResult,
+    TestbedCaps,
 };
 use std::fs;
 use std::path::PathBuf;
@@ -12,7 +13,8 @@ use std::process::ExitCode;
 fn print_help() {
     println!(
         "sigmaos-autopkgtest 0.1.0 — DEP-8 test control parser and planner\n\
-         Usage: sigmaos-autopkgtest [--control FILE] [--arch ARCH] [--root] [--container] [--json]"
+         Usage: sigmaos-autopkgtest [--control FILE] [--arch ARCH] [--root] [--container] \
+         \x20       [--execute] [--tests-dir DIR] [--json]"
     );
 }
 
@@ -28,6 +30,8 @@ fn main() -> ExitCode {
     let mut has_root = false;
     let mut has_isolation_container = false;
     let mut json = false;
+    let mut execute = false;
+    let mut tests_dir = PathBuf::from("debian/tests");
 
     let mut i = 0;
     while i < args.len() {
@@ -47,6 +51,17 @@ fn main() -> ExitCode {
             "--root" => has_root = true,
             "--container" => has_isolation_container = true,
             "--json" => json = true,
+            "--execute" => execute = true,
+            "--tests-dir" => {
+                i += 1;
+                match args.get(i) {
+                    Some(v) => tests_dir = PathBuf::from(v),
+                    None => {
+                        eprintln!("error: --tests-dir requires a directory");
+                        return ExitCode::from(12);
+                    }
+                }
+            }
             other => {
                 eprintln!("error: unknown flag '{other}'");
                 return ExitCode::from(12);
@@ -77,6 +92,39 @@ fn main() -> ExitCode {
         has_isolation_container,
         has_internet: false,
     };
+    if execute {
+        let runs = execute_stanzas(&stanzas, &caps, &tests_dir, |cmd| {
+            let status = std::process::Command::new("sh")
+                .arg("-c")
+                .arg(cmd)
+                .status()
+                .map_err(|e| format!("spawn failed: {e}"))?;
+            if status.success() {
+                Ok(())
+            } else {
+                Err(format!("exit {}", status.code().unwrap_or(-1)))
+            }
+        });
+        let mut failed = 0usize;
+        for r in &runs {
+            match &r.result {
+                TestResult::Pass => println!("PASS stanza {} {}", r.stanza, r.name),
+                TestResult::Fail(e) => {
+                    failed += 1;
+                    println!("FAIL stanza {} {} ({e})", r.stanza, r.name);
+                }
+            }
+        }
+        let code = if failed > 0 { 1 } else { 0 };
+        println!(
+            "executed={} failed={} exit_code={}",
+            runs.len(),
+            failed,
+            code
+        );
+        return ExitCode::from(code);
+    }
+
     let actions: Vec<StanzaAction> = stanzas.iter().map(|s| evaluate_stanza(s, &caps)).collect();
     let code = dep8_exit_code(&actions);
     let ran = actions

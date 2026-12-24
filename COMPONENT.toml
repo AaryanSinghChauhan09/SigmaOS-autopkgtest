@@ -1,7 +1,7 @@
 [component]
 name = "SigmaOS-autopkgtest"
 tier = 2
-stability = "scaffold"
+stability = "beta"
 language = "rust"
 license = "GPL-3.0-or-later"
 description = "DEP-8 isolated package test runner for SigmaOS"
@@ -12,6 +12,6 @@ provides = ["autopkgtest","dep8-runner"]
 depends_on = []
 
 [maturity]
-status = "Scaffold"
-test_evidence = "Compiles and passes AAA unit tests"
+status = "Beta"
+test_evidence = "cargo test: 4 AAA tests (DEP-8 parse/evaluate, execute_stanzas pass+fail paths); cargo clippy -D warnings clean; cargo fmt --check clean"
 next_milestone = "Hardware and runtime integration"
