@@ -1,8 +1,11 @@
 use pretty_assertions::assert_eq;
 use sigmaos_autopkgtest_lib::{
-    dep8_exit_code, evaluate_stanza, execute_stanzas, parse_control, AutopkgtestError,
-    StanzaAction, TestResult, TestbedCaps,
+    dep8_exit_code, evaluate_stanza, execute_stanzas, execution_exit_code, parse_control,
+    AutopkgtestError, StanzaAction, TestResult, TestbedCaps,
 };
+use std::fs;
+use std::process::Command;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 #[test]
 fn parse_control_and_evaluate_stanzas_aaa() {
@@ -36,24 +39,32 @@ Restrictions: needs-root, isolation-container
 }
 
 #[test]
-fn parse_control_rejects_unknown_restriction_aaa() {
+fn parse_control_rejects_unknown_restriction_and_traversal_aaa() {
     // Arrange
     let bad = "Tests: smoke\nRestrictions: magic-network\n";
+    let traversal = "Tests: ../escape\n";
 
-    // Act
-    let err = parse_control(bad).unwrap_err();
-
-    // Assert
+    // Act & Assert
     assert_eq!(
-        err,
+        parse_control(bad).unwrap_err(),
         AutopkgtestError::UnknownRestriction("magic-network".to_string())
     );
+    assert!(matches!(
+        parse_control(traversal),
+        Err(AutopkgtestError::UnsafePath(_, 1))
+    ));
 }
 
 #[test]
-fn execute_stanzas_runs_runnable_and_skips_restricted_aaa() {
+fn execute_stanzas_handles_flaky_and_skippable_aaa() {
     // Arrange
-    let control = "Tests: smoke\n\nTest-Command: echo hi\nRestrictions: needs-root\n";
+    let control = "\
+Test-Command: exit 77
+Restrictions: skippable
+
+Test-Command: exit 1
+Restrictions: flaky
+";
     let stanzas = parse_control(control).unwrap();
     let caps = TestbedCaps {
         arch: "amd64".into(),
@@ -61,24 +72,25 @@ fn execute_stanzas_runs_runnable_and_skips_restricted_aaa() {
         has_isolation_container: false,
         has_internet: false,
     };
-    let dir = std::path::Path::new("/tests");
-    let mut seen: Vec<String> = Vec::new();
 
     // Act
-    let runs = execute_stanzas(&stanzas, &caps, dir, |cmd| {
-        seen.push(cmd.to_string());
-        Ok(())
+    let runs = execute_stanzas(&stanzas, &caps, std::path::Path::new("."), |cmd| {
+        if cmd.contains("77") {
+            Err("exit 77".to_string())
+        } else {
+            Err("exit 1".to_string())
+        }
     });
 
-    // Assert: stanza 1 runs smoke; stanza 2 skipped (needs-root, no root).
-    assert_eq!(runs.len(), 1);
-    assert_eq!(runs[0].name, "smoke");
-    assert_eq!(runs[0].stanza, 1);
-    assert_eq!(seen, vec!["/tests/smoke".to_string()]);
+    // Assert
+    assert_eq!(runs.len(), 2);
+    assert_eq!(runs[0].result, TestResult::Skipped);
+    assert!(matches!(runs[1].result, TestResult::FlakyFail(_)));
+    assert_eq!(execution_exit_code(&runs, 0), 2);
 }
 
 #[test]
-fn execute_stanzas_records_failures_aaa() {
+fn execute_stanzas_records_failures_with_dep8_exit_4_aaa() {
     // Arrange
     let stanzas = parse_control("Test-Command: false\n").unwrap();
     let caps = TestbedCaps {
@@ -96,4 +108,34 @@ fn execute_stanzas_records_failures_aaa() {
     // Assert
     assert_eq!(runs.len(), 1);
     assert!(matches!(runs[0].result, TestResult::Fail(_)));
+    assert_eq!(execution_exit_code(&runs, 0), 4);
+}
+
+#[test]
+fn cli_execute_real_command_and_json_summary_aaa() {
+    // Arrange
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let ctrl = std::env::temp_dir().join(format!("sigmaos-dep8-{nanos}.control"));
+    fs::write(
+        &ctrl,
+        "Test-Command: test -n \"$AUTOPKGTEST_TMP\"\nRestrictions: allow-stderr\n",
+    )
+    .unwrap();
+    let bin = env!("CARGO_BIN_EXE_sigmaos-autopkgtest");
+
+    // Act
+    let out = Command::new(bin)
+        .args(["--control", ctrl.to_str().unwrap(), "--execute", "--json"])
+        .output()
+        .unwrap();
+    fs::remove_file(&ctrl).unwrap();
+
+    // Assert
+    assert!(out.status.success());
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("\"passed\":1"));
+    assert!(stdout.contains("\"exit_code\":0"));
 }
