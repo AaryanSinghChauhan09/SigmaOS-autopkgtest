@@ -74,7 +74,7 @@ Maintainer: SigmaOS Contributors <sigmaos@users.noreply.github.com>
 Section: utils
 Priority: optional
 Depends: libc6
-Description: SigmaOS-autopkgtest
+Description: DEP-8 isolated package test runner for SigmaOS
  SigmaOS-autopkgtest — DEP-8 (debian/tests/control) parser and execution runner.
 CTL
 
