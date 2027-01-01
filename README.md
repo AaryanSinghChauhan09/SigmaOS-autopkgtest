@@ -3,7 +3,7 @@
 - **Description:** DEP-8 isolated package test runner for SigmaOS
 - **Language:** rust · **Maturity:** Beta
 - **Implementation:** Rust crate — 2 source file(s), ~571 non-empty LOC
-- **Tests:** `tests/` present
+- **Tests:** `tests/` present · ships a `.deb` via `scripts/build-deb.sh`
 - **Provides:** `autopkgtest`, `dep8-runner`
 
 ## Next milestone
@@ -20,6 +20,11 @@ cargo test: 4 AAA tests (DEP-8 parse/evaluate, execute_stanzas pass+fail paths);
 cargo build --release
 cargo run --release --
 # or install: cargo install --path .
+```
+
+```sh
+scripts/build-deb.sh        # emits ./<pkg>_<ver>_*.deb
+sudo apt install ./*.deb      # Debian-track install
 ```
 
 ## What's next
