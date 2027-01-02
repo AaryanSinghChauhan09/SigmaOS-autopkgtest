@@ -2,6 +2,7 @@
 
 - [Home](Home.md)
 - [AUTOPKGTEST_Wiki](AUTOPKGTEST_Wiki.md) — SigmaOS-autopkgtest Component Wiki
+- [Development-Plan](Development-Plan.md) — SigmaOS-autopkgtest — Development Plan
 - [Regression-matrix](Regression-matrix.md) — SigmaOS-autopkgtest — Regression Matrix
 - [SIGMAOS-AUTOPKGTEST_Wiki](SIGMAOS-AUTOPKGTEST_Wiki.md) — SigmaOS-SigmaOS-autopkgtest Component Wiki
 
